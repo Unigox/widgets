@@ -1,0 +1,32 @@
+name: Regression evidence
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    name: Regression evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check fix coverage without executing application code
+        run: |
+          set -euo pipefail
+          guard=.github/scripts/check_regression.py
+          if git cat-file -e "HEAD^1:$guard" 2>/dev/null; then
+            git show "HEAD^1:$guard" > "$RUNNER_TEMP/check_regression.py"
+            guard="$RUNNER_TEMP/check_regression.py"
+          fi
+          python3 -I "$guard"
