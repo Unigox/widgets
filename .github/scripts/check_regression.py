@@ -38,7 +38,7 @@ def runtime(path):
     return bool(re.search(r"\.(?:go|sql|sol|[cm]?[jt]sx?|py|sh)$", path))
 
 
-def selected(path):
+def selected(path, revision="HEAD"):
     if set(path.split("/")) & {"node_modules", "dist", "coverage", ".next"}:
         return False
     return bool(re.fullmatch(r"scripts/.+\.test\.mjs", path))
@@ -96,15 +96,18 @@ def evaluate(event):
         old = next(changes)
         path = next(changes) if status.startswith("R") else old
         product |= runtime(old) or runtime(path)
-        if status != "D":
-            tests.append((None if status == "A" else old, path))
+        tests.append((None if status == "A" else old, None if status == "D" else path))
     if not product:
         return "non-runtime"
+    # Compare the whole selected diff so moving tests between files adds no coverage.
+    before, after = Counter(), Counter()
     for old, path in tests:
-        if selected(path):
-            before = evidence(old, git("show", "HEAD^1:" + old)) if old else Counter()
-            if evidence(path, git("show", "HEAD:" + path)) - before:
-                return "test"
+        if old and selected(old, "HEAD^1"):
+            before.update(evidence(old, git("show", "HEAD^1:" + old)))
+        if path and selected(path):
+            after.update(evidence(path, git("show", "HEAD:" + path)))
+    if after - before:
+        return "test"
     return "reference" if cited_run(pr, event["repository"]["full_name"]) else "missing"
 
 
