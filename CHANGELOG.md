@@ -12,7 +12,26 @@ The widget loader is currently on its first major version, served at
 
 ## [Unreleased]
 
+- Hide the Pay to China banner and entry button in embedded exchange widgets.
+
+### Fixed
+
+- Mobile wallet links can navigate out of the iframe after a user gesture.
+  Nested host frames must permit the same sandbox capability.
+- The loader resolves the public apex origin to `www.unigox.com` before creating
+  the frame or sending `configure` / `reset`, so redirects do not lose commands.
+- Host callbacks now accept messages only from their own iframe and its expected
+  origin. Callbacks remain informational and require server-side verification.
+- Host requirements now list both public origins in CSP and Permissions-Policy,
+  recommend the canonical `www` loader URL and describe mobile browser limits.
+- Identity lookups skip missing or malformed EVM addresses during AppKit reconnect.
+
+
 ### Added
+
+- `lockCrypto: true` locks the configured asset throughout an embedded journey.
+- `providerScope: "licensed_only"` fixes the widget to licensed businesses and
+  sends the same scope on quote and trade creation requests, without a P2P fallback.
 
 - `sendoutNetwork` accepts `"tron"` / `"trx"` / `"trc20"` and `"ton"` / `"toncoin"`.
   `sendoutAddress` is validated per network: Tron as a base58check `T…` address,

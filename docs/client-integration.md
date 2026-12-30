@@ -1,7 +1,7 @@
 # Unigox Widget — Integration Guide
 
 Embed the Unigox buy/sell flow into your site with a single `<script>` tag. The
-loader creates a cross-origin `<iframe>` pointing at `https://unigox.com/embed`,
+loader creates a cross-origin `<iframe>` pointing at `https://www.unigox.com/embed`,
 wires up the required browser permissions, and exposes callbacks for trade and
 auth events.
 
@@ -16,7 +16,7 @@ auth events.
 
 ```html
 <div id="unigox-widget"></div>
-<script src="https://unigox.com/widget.js"></script>
+<script src="https://www.unigox.com/widget.js"></script>
 <script>
   const widget = UnigoxWidget.init({
     container: "#unigox-widget",
@@ -50,7 +50,7 @@ on your site to count as your referral, just pass your Unigox username as `ref`:
 
 ```html
 <div id="unigox-widget"></div>
-<script src="https://unigox.com/widget.js"></script>
+<script src="https://www.unigox.com/widget.js"></script>
 <script>
   UnigoxWidget.init({
     container: "#unigox-widget",
@@ -79,6 +79,8 @@ Pass these to `UnigoxWidget.init(options)`.
 | `sendoutAddress`    | `string`                                  | conditional | —          | **Required when `type=buy-with-sendout`.** Destination address the purchased crypto is sent to after the trade (EVM `0x…`, Solana base58, Tron `T…` base58 or TON `EQ…`/`UQ…`). |
 | `sendoutNetwork`    | `string`                                  | conditional | —          | **Required when `type=buy-with-sendout`.** Destination network as a blockchain ticker or name. Accepted values: `"ethereum"` / `"eth"`, `"optimism"` / `"op"`, `"polygon"` / `"pol"`, `"unichain"` / `"uni"`, `"base"`, `"arbitrum"` / `"arb"`, `"avalanche"` / `"avax"`, `"hyperevm"` / `"hype"`, `"solana"` / `"sol"`, `"tron"` / `"trx"` / `"trc20"`, `"ton"` / `"toncoin"`. Numeric chain ids are not accepted. |
 | `crypto`            | `string`                                  | no       | auto          | Pre-selected crypto ticker (e.g. `"USDT"`, `"BTC"`, `"ETH"`). Falls back to USDT or the user's balance.                   |
+| `lockCrypto`        | `boolean` | no | `false` | Locks the configured `crypto` for this embedded journey, including balance shortcuts and runtime reconfiguration. Requires `crypto`. |
+| `providerScope`     | `"licensed_only"` | no | unset | Restricts quote and trade requests to licensed businesses and removes the user-facing P2P switch. No fallback to P2P when there is no offer. |
 | `fiat`              | `string`                                  | no       | auto          | Pre-selected fiat code (e.g. `"USD"`, `"EUR"`, `"VND"`). Falls back to the user's country currency.                       |
 | `amount`            | `number`                                  | no       | —             | Pre-filled amount. For `type=buy` this is the **fiat** side ("You spend"); for `type=sell` it is the **crypto** side.     |
 | `email`             | `string`                                  | no       | —             | Prefills the login email. Combined with `requireLogin` it drives the auto-login flow.                                     |
@@ -101,8 +103,11 @@ Pass these to `UnigoxWidget.init(options)`.
 > paying out funds. For those, verify via the Unigox API (server-to-server)
 > or, when applicable, via independent on-chain confirmation.
 >
-> Server-signed webhooks are on the roadmap and will be the authoritative
-> channel; until they ship, treat every event below as a hint, not a fact.
+> For partner-attributed orders, verify `orderId` using your backend and
+> `GET /partner/orders/{order_id}`. A public `widgetKey` must bind the widget to
+> your partner account; a free-form `partner` label alone does not do that.
+> Keep API credentials on your backend. A completed purchase is not proof that
+> its subsequent sendout completed; verify the destination transaction separately.
 
 | Callback             | Payload                                                    | Fires when                                                                                 | Verifiable? |
 | -------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------- |
@@ -167,7 +172,7 @@ widget.destroy();                                   // remove the iframe + liste
 ## Direct URL (no `widget.js`)
 
 For iframe-only integrations (CMS blocks, email, no-script environments) embed
-`https://unigox.com/embed` directly. Every init option above maps to a query
+`https://www.unigox.com/embed` directly. Every init option above maps to a query
 parameter of the same name:
 
 ```
@@ -200,6 +205,7 @@ attributes verbatim — each flag gates a user-visible flow:
 | `allow-forms`                              | KYC and payment-detail forms.                                                          |
 | `allow-popups(-to-escape-sandbox)`         | OAuth and wallet-connect popups open as real top-level windows.                        |
 | `allow-storage-access-by-user-activation`  | Enables `document.requestStorageAccess()` — required for ambient session reuse.        |
+| `allow-top-navigation-by-user-activation` | Wallet apps can open from an explicit user gesture; automatic top-level navigation remains blocked. |
 | `allow-modals`                             | `confirm()` dialogs used in a few edge flows.                                          |
 | `publickey-credentials-*`                  | Passkeys (WebAuthn).                                                                   |
 | `clipboard-read` / `clipboard-write`       | Copy/paste of wallet addresses and trade links.                                        |
@@ -220,8 +226,8 @@ If your site ships **both** a strict CSP and a Permissions-Policy, drop these
 two response headers on every page that loads the widget:
 
 ```
-Content-Security-Policy: script-src https://unigox.com; frame-src https://unigox.com
-Permissions-Policy: storage-access=(self "https://unigox.com"), publickey-credentials-get=(self "https://unigox.com"), publickey-credentials-create=(self "https://unigox.com")
+Content-Security-Policy: script-src https://unigox.com https://www.unigox.com; frame-src https://unigox.com https://www.unigox.com
+Permissions-Policy: storage-access=(self "https://unigox.com" "https://www.unigox.com"), publickey-credentials-get=(self "https://unigox.com" "https://www.unigox.com"), publickey-credentials-create=(self "https://unigox.com" "https://www.unigox.com")
 ```
 
 Merge them into your existing directives — do not replace what you already have.
@@ -231,24 +237,42 @@ Each line below explains what it unlocks and what breaks without it.
 
 | Directive                              | Why it matters                                                                                            |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `script-src https://unigox.com`        | Allows `widget.js` to execute. Without it the loader silently fails with a CSP-violation error in the console — no iframe is created. |
-| `frame-src https://unigox.com`         | Allows the iframe at `unigox.com/embed` to load. Without it the iframe stays blank. (`child-src` on the legacy directive.) |
+| `script-src https://unigox.com https://www.unigox.com`        | Allows `widget.js` to execute. Without it the loader silently fails with a CSP-violation error in the console — no iframe is created. |
+| `frame-src https://unigox.com https://www.unigox.com`         | Allows the iframe at `unigox.com/embed` to load. Without it the iframe stays blank. (`child-src` on the legacy directive.) |
 
 Anything else (`connect-src`, `style-src`, `img-src`) does not need a Unigox
 entry: all those requests originate **inside** the iframe, which has its own
 document and is not constrained by the host page's CSP.
+
+The apex `https://unigox.com` currently redirects to `https://www.unigox.com`.
+Use the canonical `www` script URL to avoid this redirect, and allow both origins
+while existing integrations migrate. The loader uses the final `www` origin for
+its iframe and for `configure` / `reset` messages.
+
+### Mobile wallets and nested frames
+
+Use the loader's sandbox unchanged. AppKit opens mobile wallet links at the top
+level; `allow-top-navigation-by-user-activation` permits this only following a
+user gesture. If you put the widget inside another sandboxed iframe, every
+ancestor must permit the same navigation and popups. A stricter ancestor sandbox
+cannot be relaxed by the widget.
+
+Test the wallets you support on physical Android and iOS devices. In-app browsers
+may block external app launches even when iframe permissions are correct; offer
+an "Open in browser" route in that case. No host CSP header can install a missing
+wallet or override an in-app browser's navigation policy.
 
 ### Permissions-Policy
 
 The widget asks for several powerful browser features via the iframe's `allow`
 attribute (set automatically by `widget.js`). If your top-level page also sets
 a `Permissions-Policy`, the host's policy wins — you must delegate those
-features to `unigox.com` for the `allow` attribute to take effect:
+features to both `unigox.com` and `www.unigox.com` for the `allow` attribute to take effect:
 
 ```
-Permissions-Policy: storage-access=(self "https://unigox.com"),
-                    publickey-credentials-get=(self "https://unigox.com"),
-                    publickey-credentials-create=(self "https://unigox.com")
+Permissions-Policy: storage-access=(self "https://unigox.com" "https://www.unigox.com"),
+                    publickey-credentials-get=(self "https://unigox.com" "https://www.unigox.com"),
+                    publickey-credentials-create=(self "https://unigox.com" "https://www.unigox.com")
 ```
 
 | Feature                          | What breaks without it                                                                          |
@@ -317,7 +341,7 @@ partner-configured external address over our existing bridge relay.
 
 ```html
 <div id="unigox-widget"></div>
-<script src="https://unigox.com/widget.js"></script>
+<script src="https://www.unigox.com/widget.js"></script>
 <script>
   UnigoxWidget.init({
     container: "#unigox-widget",
@@ -326,6 +350,8 @@ partner-configured external address over our existing bridge relay.
     sendoutAddress: "0xAbCdEf0123456789abcdef0123456789AbCdEf01",
     sendoutNetwork: "ethereum", // also "eth", "polygon"/"pol", "optimism"/"op", "unichain"/"uni", "base", "arbitrum"/"arb", "avalanche"/"avax", "hyperevm"/"hype", "solana"/"sol", "tron"/"trx"/"trc20", "ton"/"toncoin"
     crypto: "USDC",
+    lockCrypto: true,
+    providerScope: "licensed_only",
     fiat: "USD",
     amount: 100,
     onSendoutCompleted: (e) => console.log("sendout ok", e.tradeId, e.txHash),
@@ -369,9 +395,12 @@ partner-configured external address over our existing bridge relay.
   "Missing required `sendoutNetwork` parameter." configuration error.
 - Today the bridge supports **USDC** and **USDT** as source assets. If you
   plan to use other tickers, contact support first.
-- The crypto selector inside the widget is **not** filtered — the user can
-  still pick any listed token; misconfigurations surface at the sendout
-  step rather than at selection time.
+- To require USDC, pass `crypto: "USDC", lockCrypto: true`. Without
+  `lockCrypto`, `crypto` remains a preselection and users can choose another asset.
+- For a licensed-business-only journey, pass `providerScope: "licensed_only"`.
+  This is an embed journey setting, not an API authorization policy: it does not
+  prevent a user from independently opening Unigox outside your integration.
+  Coverage still depends on country, amount, payment method, KYC and live offers.
 
 ### Known limitations (as shipped today)
 
@@ -384,9 +413,10 @@ tracked as follow-ups. Plan for them on your side until they land:
   survives logout→login in the same tab but **not** a full tab reload — see
   next point.
 - **No resume across browser refresh or device switch.** If the user reloads
-  or closes the tab after the trade but before the sendout confirms, the
-  purchased crypto stays in the internal Unigox wallet. They can finish the
-  transfer from the main site (`unigox.com/wallet`). An in-widget "Pending
+  or closes the tab after the trade but before the sendout confirms, first
+  check withdrawal history: a submitted transfer may still be in flight.
+  If no transfer was submitted, the purchased crypto remains in the internal
+  Unigox wallet and can be sent from the main site (`unigox.com/wallet`). An in-widget "Pending
   payouts" resume card is planned but not yet implemented.
 - **Partial server-side reconciliation only.** The widget matches completed
   trades against the user's outgoing-bridge history (same amount, token,
@@ -534,3 +564,21 @@ Where available, sign in to Unigox and open `/widget-settings` to configure your
 The server owns the fee and receiving address. Neither a free-form `partner` label nor `ref` sets a fee. Personal settings do not change partner API quote fees, API payout destinations, API keys, or existing company widgets. Existing company keys stay managed through the partner dashboard until an explicit migration.
 
 A changed policy between quote and creation requires the customer to review a new quote. Replacing a key disables new exchanges through old embeds; update your website. Already accepted exchanges keep their snapshot. Personal keys do not grant partner order API access; `orderId` is optional, and host events are not proof of payment. Do not subtract fees from the server-reported sendout amount again.
+
+## Purchase recovery and support
+
+A failed purchase and a failed sendout are different cases. If the bridge quote
+fails before submission, the purchased funds remain in the customer's Unigox
+wallet. If submission has started, inspect withdrawal history and chain status
+before retrying; a missing callback does not prove the transfer failed.
+
+For an unresolved transfer, contact [support@unigox.com](mailto:support@unigox.com)
+with the order/trade reference, approximate time, asset, destination network and
+transaction hash if available. Never request or share wallet recovery phrases,
+private keys or authentication codes.
+
+The EVM address shown after web3 sign-in identifies the connected wallet or the
+customer's internal Unigox wallet, depending on the screen. Balance rows describe
+assets on the displayed account/chain; they do not replace `sendoutAddress` or
+`sendoutNetwork`. The sendout destination is the address/network passed by the
+host and displayed in the sendout banner.
